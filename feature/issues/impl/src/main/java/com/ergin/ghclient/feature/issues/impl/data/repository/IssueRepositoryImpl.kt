@@ -12,6 +12,7 @@ import com.ergin.ghclient.feature.issues.impl.data.mapper.toDomain
 import com.ergin.ghclient.feature.issues.impl.data.mapper.toEntity
 import com.ergin.ghclient.feature.issues.impl.data.remote.IssueApi
 import com.ergin.ghclient.feature.issues.impl.data.remote.model.CreateIssueRequestDto
+import com.ergin.ghclient.feature.issues.impl.data.remote.model.UpdateIssueRequestDto
 import javax.inject.Inject
 
 class IssueRepositoryImpl @Inject constructor(
@@ -33,6 +34,15 @@ class IssueRepositoryImpl @Inject constructor(
             )
         }
         return when (result) {
+            is Result.Success -> Result.Success(Unit)
+            is Result.Error -> Result.Error(result.error)
+        }
+    }
+
+    override suspend fun updateIssue(owner: OwnerName, repo: RepoName, issueNumber: Int, title: String?, body: String?, state: String?): Result<Unit, DomainError.Network> {
+        return when (val result = safeApiCall {
+            issueApi.updateIssue(owner.value, repo.value, issueNumber, UpdateIssueRequestDto(title, body, state))
+        }) {
             is Result.Success -> Result.Success(Unit)
             is Result.Error -> Result.Error(result.error)
         }
