@@ -1,6 +1,10 @@
 package com.ergin.ghclient.feature.repository.impl.presentation
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.lifecycle.SavedStateHandle
+import dagger.hilt.android.qualifiers.ApplicationContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ergin.ghclient.core.domain.DomainError
@@ -40,6 +44,7 @@ class RepoDetailsViewModel @Inject constructor(
     private val getPullRequestsUseCase: GetPullRequestsUseCase,
     private val issueRepository: IssueRepository,
     private val repoDetailsRepository: RepoDetailsRepository,
+    @param:ApplicationContext private val context: Context,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -94,6 +99,15 @@ class RepoDetailsViewModel @Inject constructor(
             }
             is RepoDetailsEvent.UpdateIssueClicked -> updateIssue(event.number, event.title, event.body, null)
             is RepoDetailsEvent.CloseIssueClicked -> updateIssue(event.number, null, null, "closed")
+            RepoDetailsEvent.UploadFileClicked -> viewModelScope.launch {
+                _effect.send(RepoDetailsEffect.NavigateToUploadFile(_uiState.value.owner, _uiState.value.repoName, _uiState.value.details?.defaultBranch.orEmpty()))
+            }
+            is RepoDetailsEvent.OpenDirectory -> loadDirectory(event.path)
+            RepoDetailsEvent.GoUpDirectory -> {
+                val parent = _uiState.value.currentPath.substringBeforeLast('/', "")
+                loadDirectory(parent)
+            }
+            RepoDetailsEvent.LoadMoreIssues -> loadMoreIssues()
             RepoDetailsEvent.RetryClicked, RepoDetailsEvent.SyncClicked -> {
                 loadData(_uiState.value.owner, _uiState.value.repoName)
             }
@@ -112,13 +126,49 @@ class RepoDetailsViewModel @Inject constructor(
         }
     }
 
+    private fun loadDirectory(path: String) {
+        if (_uiState.value.isLoadingFiles) return
+        _uiState.update { it.copy(isLoadingFiles = true) }
+        viewModelScope.launch {
+            when (val result = getRepoContentsUseCase(OwnerName(_uiState.value.owner), RepoName(_uiState.value.repoName), path)) {
+                is Result.Success -> _uiState.update { it.copy(currentPath = path, fileNodes = result.data, isLoadingFiles = false) }
+                is Result.Error -> {
+                    _uiState.update { it.copy(isLoadingFiles = false) }
+                    _effect.send(RepoDetailsEffect.ShowSnackbar(mapErrorToMessage(result.error)))
+                }
+            }
+        }
+    }
+
+    private fun loadMoreIssues() {
+        val state = _uiState.value
+        if (state.isLoadingMoreIssues || !state.hasMoreIssues || state.isOffline) return
+        val next = state.issuesPage + 1
+        _uiState.update { it.copy(isLoadingMoreIssues = true) }
+        viewModelScope.launch {
+            when (val result = getIssuesUseCase(OwnerName(state.owner), RepoName(state.repoName), next)) {
+                is Result.Success -> _uiState.update {
+                    it.copy(issues = (it.issues + result.data).distinctBy { issue -> issue.id.value },
+                        issuesPage = next, hasMoreIssues = result.data.size == 100, isLoadingMoreIssues = false)
+                }
+                is Result.Error -> {
+                    _uiState.update { it.copy(isLoadingMoreIssues = false) }
+                    _effect.send(RepoDetailsEffect.ShowSnackbar(mapErrorToMessage(result.error)))
+                }
+            }
+        }
+    }
+
     private fun loadData(ownerStr: String, repoStr: String) {
         if (ownerStr.isBlank() || repoStr.isBlank()) return
 
         val owner = OwnerName(ownerStr)
         val repo = RepoName(repoStr)
 
-        _uiState.update { it.copy(isLoading = true, errorMessage = null, isOffline = false) }
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val connected = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        _uiState.update { it.copy(isLoading = true, errorMessage = null, isOffline = !connected, currentPath = "", fileNodes = emptyList(), issues = emptyList(), issuesPage = 0, hasMoreIssues = false) }
 
         viewModelScope.launch {
             try {
@@ -129,7 +179,6 @@ class RepoDetailsViewModel @Inject constructor(
                                 details = detailsResult.data,
                                 selectedBranch = "${detailsResult.data.defaultBranch}*",
                                 isLoading = false,
-                                isOffline = false,
                                 errorMessage = null
                             )
                         }
@@ -143,7 +192,7 @@ class RepoDetailsViewModel @Inject constructor(
                         // Load Contents in background
                         val contentsResult = getRepoContentsUseCase(owner, repo, "")
                         if (contentsResult is Result.Success) {
-                            _uiState.update { it.copy(fileNodes = contentsResult.data) }
+                            _uiState.update { it.copy(fileNodes = contentsResult.data, currentPath = "") }
                         }
 
                         // Load Commits in background
@@ -155,7 +204,7 @@ class RepoDetailsViewModel @Inject constructor(
                         // Load Issues in background
                         val issuesResult = getIssuesUseCase(owner, repo)
                         if (issuesResult is Result.Success) {
-                            _uiState.update { it.copy(issues = issuesResult.data) }
+                            _uiState.update { it.copy(issues = issuesResult.data, issuesPage = 1, hasMoreIssues = issuesResult.data.size == 100) }
                         }
 
                         // Load Pull Requests / Releases in background
@@ -190,6 +239,9 @@ class RepoDetailsViewModel @Inject constructor(
             DomainError.Network.NO_INTERNET -> "Отсутствует подключение к сети ГОСТ"
             DomainError.Network.TIMEOUT -> "Превышено время ожидания ответа"
             DomainError.Network.UNAUTHORIZED -> "Ошибка авторизации"
+            DomainError.Network.FORBIDDEN -> "Недостаточно прав на GitHub"
+            DomainError.Network.CONFLICT -> "Конфликт изменений: обновите данные и повторите"
+            DomainError.Network.VALIDATION_ERROR -> "GitHub отклонил данные запроса"
             DomainError.Network.NOT_FOUND -> "Репозиторий не найден"
             DomainError.Network.SERVER_ERROR -> "Ошибка сервера GitHub"
             DomainError.Network.UNKNOWN -> "Неизвестная ошибка сети"

@@ -8,13 +8,17 @@ import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 interface IssueApi {
 
     @GET("repos/{owner}/{repo}/issues")
     suspend fun getIssues(
         @Path("owner") owner: String,
-        @Path("repo") repo: String
+        @Path("repo") repo: String,
+        @Query("state") state: String = "all",
+        @Query("page") page: Int = 1,
+        @Query("per_page") perPage: Int = 100
     ): List<IssueDto>
 
     @PATCH("repos/{owner}/{repo}/issues/{issue_number}")

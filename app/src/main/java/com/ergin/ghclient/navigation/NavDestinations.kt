@@ -24,6 +24,9 @@ data class CreateIssueDestination(
 )
 
 @Serializable
+data class UploadFileDestination(val owner: String, val repoName: String, val branch: String)
+
+@Serializable
 data object FavoritesDestination
 
 @Serializable

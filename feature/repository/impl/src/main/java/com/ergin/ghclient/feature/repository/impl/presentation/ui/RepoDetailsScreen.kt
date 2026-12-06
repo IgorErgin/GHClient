@@ -11,15 +11,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ergin.ghclient.core.domain.model.OwnerName
 import com.ergin.ghclient.core.domain.model.RepoId
 import com.ergin.ghclient.core.ui.components.CrtScreenOverlay
@@ -50,17 +55,24 @@ import kotlinx.coroutines.flow.collectLatest
 fun RepoDetailsRoute(
     onNavigateBack: () -> Unit,
     onNavigateToCreateIssue: (owner: String, repoName: String) -> Unit,
+    onNavigateToUploadFile: (owner: String, repoName: String, branch: String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: RepoDetailsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var firstResume by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(Unit) {
+        if (firstResume) firstResume = false else viewModel.onEvent(RepoDetailsEvent.SyncClicked)
+        onPauseOrDispose { }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.effect.collectLatest { effect ->
             when (effect) {
                 RepoDetailsEffect.NavigateBack -> onNavigateBack()
                 is RepoDetailsEffect.NavigateToCreateIssue -> onNavigateToCreateIssue(effect.owner, effect.repoName)
+                is RepoDetailsEffect.NavigateToUploadFile -> onNavigateToUploadFile(effect.owner, effect.repoName, effect.branch)
                 is RepoDetailsEffect.ShowSnackbar -> snackbarHostState.showSnackbar(effect.message)
             }
         }
@@ -168,13 +180,13 @@ fun RepoDetailsScreen(
                                         )
                                     }
                                     RepoTab.TREE -> {
-                                        FileCassettesCard(fileNodes = uiState.fileNodes, onDeleteFile = { onEvent(RepoDetailsEvent.DeleteFileClicked(it.path, it.sha.value)) })
+                                        FileCassettesCard(fileNodes = uiState.fileNodes, currentPath = uiState.currentPath, isLoading = uiState.isLoadingFiles, isOffline = uiState.isOffline, onOpenDirectory = { onEvent(RepoDetailsEvent.OpenDirectory(it.path)) }, onBackDirectory = { onEvent(RepoDetailsEvent.GoUpDirectory) }, onDeleteFile = { onEvent(RepoDetailsEvent.DeleteFileClicked(it.path, it.sha.value)) })
                                     }
                                     RepoTab.COMMITS -> {
                                         RepoCommitsCassette(commits = uiState.commits)
                                     }
                                     RepoTab.ISSUES -> {
-                                        RepoIssuesCassette(issues = uiState.issues, onEditIssue = { issue, title, body -> onEvent(RepoDetailsEvent.UpdateIssueClicked(issue.number.value, title, body)) }, onCloseIssue = { onEvent(RepoDetailsEvent.CloseIssueClicked(it.number.value)) })
+                                        RepoIssuesCassette(issues = uiState.issues, hasMore = uiState.hasMoreIssues, isLoadingMore = uiState.isLoadingMoreIssues, isOffline = uiState.isOffline, onLoadMore = { onEvent(RepoDetailsEvent.LoadMoreIssues) }, onEditIssue = { issue, title, body -> onEvent(RepoDetailsEvent.UpdateIssueClicked(issue.number.value, title, body)) }, onCloseIssue = { onEvent(RepoDetailsEvent.CloseIssueClicked(it.number.value)) })
                                     }
                                     RepoTab.RELEASES -> {
                                         RepoReleasesCassette(pullRequests = uiState.pullRequests)
@@ -182,8 +194,11 @@ fun RepoDetailsScreen(
                                 }
                             }
 
-                            // Create Issue Action Button
-                            item {
+                            if (uiState.selectedTab == RepoTab.TREE) item {
+                                TextButton(onClick = { onEvent(RepoDetailsEvent.UploadFileClicked) }, enabled = !uiState.isOffline) { Text("Загрузить файл") }
+                            }
+
+                            if (uiState.selectedTab == RepoTab.ISSUES && !uiState.isOffline) item {
                                 CreateIssueActionButton(
                                     onCreateIssueClick = { onEvent(RepoDetailsEvent.CreateIssueClicked) }
                                 )

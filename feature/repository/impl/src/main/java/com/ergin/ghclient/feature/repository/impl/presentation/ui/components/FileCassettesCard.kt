@@ -37,6 +37,11 @@ import com.ergin.ghclient.ui.theme.GHClientTheme
 @Composable
 fun FileCassettesCard(
     fileNodes: List<FileNode>,
+    currentPath: String = "",
+    isLoading: Boolean = false,
+    isOffline: Boolean = false,
+    onOpenDirectory: (FileNode) -> Unit = {},
+    onBackDirectory: () -> Unit = {},
     onDeleteFile: (FileNode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -75,6 +80,9 @@ fun FileCassettesCard(
                 )
             }
 
+            if (currentPath.isNotEmpty()) TextButton(onClick = onBackDirectory, enabled = !isLoading) { Text("← ${currentPath}") }
+            if (isOffline) Text("Список файлов недоступен без сети")
+            if (isLoading) Text("Загрузка каталога…")
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (fileNodes.isEmpty()) {
                     Text(
@@ -84,12 +92,14 @@ fun FileCassettesCard(
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
                 } else {
-                    fileNodes.take(8).forEach { node ->
+                    fileNodes.forEach { node ->
                         FileCassetteRow(
                             name = node.name,
                             isFolder = node.type == FileNode.FileType.DIRECTORY,
                             sizeBytes = node.size,
-                            onDelete = { onDeleteFile(node) }
+                            isOffline = isOffline,
+                            onDelete = { onDeleteFile(node) },
+                            onOpen = { onOpenDirectory(node) }
                         )
                     }
                 }
@@ -103,7 +113,9 @@ private fun FileCassetteRow(
     name: String,
     isFolder: Boolean,
     sizeBytes: Long,
-    onDelete: () -> Unit
+    isOffline: Boolean,
+    onDelete: () -> Unit,
+    onOpen: () -> Unit
 ) {
     var confirming by remember(name) { mutableStateOf(false) }
     if (confirming) AlertDialog(
@@ -144,7 +156,8 @@ private fun FileCassetteRow(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.outline
         )
-        if (!isFolder) TextButton(onClick = { confirming = true }) { Text("Удалить") }
+        if (isFolder) TextButton(onClick = onOpen, enabled = !isOffline) { Text("Открыть") }
+        else TextButton(onClick = { confirming = true }, enabled = !isOffline) { Text("Удалить") }
     }
 }
 

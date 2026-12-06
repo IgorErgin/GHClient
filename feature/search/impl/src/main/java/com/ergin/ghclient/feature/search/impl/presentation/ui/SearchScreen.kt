@@ -13,6 +13,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -147,11 +149,15 @@ fun SearchScreen(
                                 )
                             }
 
-                            if (uiState.repos.isNotEmpty()) {
+                            if (uiState.hasMore && !uiState.isOffline) {
                                 item {
-                                    MagneticTapeFooter()
+                                    TextButton(onClick = { onEvent(SearchEvent.LoadMoreClicked) }, enabled = !uiState.isLoadingMore) {
+                                        if (uiState.isLoadingMore) CircularProgressIndicator()
+                                        else androidx.compose.material3.Text("Загрузить ещё")
+                                    }
                                 }
                             }
+                            if (uiState.repos.isNotEmpty()) item { MagneticTapeFooter() }
                         }
                     }
                 }

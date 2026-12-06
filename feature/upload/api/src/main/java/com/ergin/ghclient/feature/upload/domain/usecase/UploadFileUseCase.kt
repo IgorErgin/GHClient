@@ -18,7 +18,7 @@ class UploadFileUseCase @Inject constructor(
         message: String,
         branch: String
     ): Result<Unit, DomainError.Network> {
-        if (path.isBlank() || base64Content.isBlank()) return Result.Error(DomainError.Network.UNKNOWN)
+        if (path.isBlank()) return Result.Error(DomainError.Network.UNKNOWN)
         return uploadRepository.uploadFile(owner, repo, path, base64Content, message, branch)
     }
 }

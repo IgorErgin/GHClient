@@ -43,26 +43,31 @@ class IssueRepositoryImpl @Inject constructor(
         return when (val result = safeApiCall {
             issueApi.updateIssue(owner.value, repo.value, issueNumber, UpdateIssueRequestDto(title, body, state))
         }) {
-            is Result.Success -> Result.Success(Unit)
+            is Result.Success -> {
+                issueDao.insertIssues(listOf(result.data.toDomain().toEntity(owner.value, repo.value)))
+                Result.Success(Unit)
+            }
             is Result.Error -> Result.Error(result.error)
         }
     }
 
     override suspend fun getIssues(
         owner: OwnerName,
-        repo: RepoName
+        repo: RepoName,
+        page: Int
     ): Result<List<Issue>, DomainError.Network> {
         val result = safeApiCall {
-            issueApi.getIssues(owner.value, repo.value)
+            issueApi.getIssues(owner.value, repo.value, page = page)
         }
         return when (result) {
             is Result.Success -> {
                 val issues = result.data.map { it.toDomain() }
-                issueDao.insertIssues(issues.map { it.toEntity(owner.value, repo.value) })
+                if (page == 1) issueDao.replaceIssues(owner.value, repo.value, issues.map { it.toEntity(owner.value, repo.value) })
+                else issueDao.insertIssues(issues.map { it.toEntity(owner.value, repo.value) })
                 Result.Success(issues)
             }
             is Result.Error -> {
-                if (result.error == DomainError.Network.NO_INTERNET) {
+                if (page == 1 && result.error == DomainError.Network.NO_INTERNET) {
                     val cachedIssues = issueDao.getIssues(owner.value, repo.value)
                     if (cachedIssues.isNotEmpty()) {
                         return Result.Success(cachedIssues.map { it.toDomain() })
