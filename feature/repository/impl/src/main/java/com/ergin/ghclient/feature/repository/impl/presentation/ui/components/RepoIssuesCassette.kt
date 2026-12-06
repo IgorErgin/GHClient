@@ -19,6 +19,13 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +39,8 @@ import com.ergin.ghclient.ui.theme.GHClientTheme
 @Composable
 fun RepoIssuesCassette(
     issues: List<Issue>,
+    onEditIssue: (Issue, String, String) -> Unit = { _, _, _ -> },
+    onCloseIssue: (Issue) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -79,7 +88,7 @@ fun RepoIssuesCassette(
                     )
                 } else {
                     issues.take(8).forEach { issue ->
-                        IssueRow(issue = issue)
+                        IssueRow(issue = issue, onEdit = { title, body -> onEditIssue(issue, title, body) }, onClose = { onCloseIssue(issue) })
                     }
                 }
             }
@@ -88,7 +97,17 @@ fun RepoIssuesCassette(
 }
 
 @Composable
-private fun IssueRow(issue: Issue) {
+private fun IssueRow(issue: Issue, onEdit: (String, String) -> Unit, onClose: () -> Unit) {
+    var editing by remember(issue.number.value) { mutableStateOf(false) }
+    var title by remember(issue.number.value) { mutableStateOf(issue.title) }
+    var body by remember(issue.number.value) { mutableStateOf(issue.body.orEmpty()) }
+    if (editing) AlertDialog(
+        onDismissRequest = { editing = false },
+        title = { Text("Изменить Issue #${issue.number.value}") },
+        text = { Column { OutlinedTextField(title, { title = it }, label = { Text("Заголовок") }); OutlinedTextField(body, { body = it }, label = { Text("Описание") }) } },
+        confirmButton = { TextButton(onClick = { onEdit(title.trim(), body); editing = false }, enabled = title.isNotBlank()) { Text("Сохранить") } },
+        dismissButton = { TextButton(onClick = { editing = false }) { Text("Отмена") } }
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -129,6 +148,10 @@ private fun IssueRow(issue: Issue) {
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2
             )
+            Row {
+                TextButton(onClick = { editing = true }) { Text("Изменить") }
+                if (issue.state == Issue.IssueState.OPEN) TextButton(onClick = onClose) { Text("Закрыть") }
+            }
         }
 
         if (issue.commentsCount > 0) {

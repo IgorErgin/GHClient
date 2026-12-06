@@ -168,13 +168,13 @@ fun RepoDetailsScreen(
                                         )
                                     }
                                     RepoTab.TREE -> {
-                                        FileCassettesCard(fileNodes = uiState.fileNodes)
+                                        FileCassettesCard(fileNodes = uiState.fileNodes, onDeleteFile = { onEvent(RepoDetailsEvent.DeleteFileClicked(it.path, it.sha.value)) })
                                     }
                                     RepoTab.COMMITS -> {
                                         RepoCommitsCassette(commits = uiState.commits)
                                     }
                                     RepoTab.ISSUES -> {
-                                        RepoIssuesCassette(issues = uiState.issues)
+                                        RepoIssuesCassette(issues = uiState.issues, onEditIssue = { issue, title, body -> onEvent(RepoDetailsEvent.UpdateIssueClicked(issue.number.value, title, body)) }, onCloseIssue = { onEvent(RepoDetailsEvent.CloseIssueClicked(it.number.value)) })
                                     }
                                     RepoTab.RELEASES -> {
                                         RepoReleasesCassette(pullRequests = uiState.pullRequests)
