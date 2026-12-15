@@ -11,7 +11,7 @@ import javax.inject.Inject
 class GetRepoContentsUseCase @Inject constructor(
     private val repository: RepoDetailsRepository
 ) {
-    suspend operator fun invoke(owner: OwnerName, repo: RepoName, path: String = ""): Result<List<FileNode>, DomainError.Network> {
-        return repository.getRepoContents(owner, repo, path)
+    suspend operator fun invoke(owner: OwnerName, repo: RepoName, path: String = "", ref: String? = null): Result<List<FileNode>, DomainError.Network> {
+        return repository.getRepoContents(owner, repo, path, ref)
     }
 }

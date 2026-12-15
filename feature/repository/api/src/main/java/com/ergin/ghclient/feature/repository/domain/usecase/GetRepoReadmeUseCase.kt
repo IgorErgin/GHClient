@@ -10,7 +10,7 @@ import javax.inject.Inject
 class GetRepoReadmeUseCase @Inject constructor(
     private val repository: RepoDetailsRepository
 ) {
-    suspend operator fun invoke(owner: OwnerName, repo: RepoName): Result<String, DomainError.Network> {
-        return repository.getRepoReadme(owner, repo)
+    suspend operator fun invoke(owner: OwnerName, repo: RepoName, ref: String? = null): Result<String, DomainError.Network> {
+        return repository.getRepoReadme(owner, repo, ref)
     }
 }
