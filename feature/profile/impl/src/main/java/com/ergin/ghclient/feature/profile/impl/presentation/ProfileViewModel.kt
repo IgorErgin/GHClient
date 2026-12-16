@@ -69,6 +69,7 @@ class ProfileViewModel @Inject constructor(
                         loadProfile()
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
+                        _effect.send(ProfileEffect.ShowSnackbar("Не удалось изменить звезду на GitHub"))
                     }
                 }
             }

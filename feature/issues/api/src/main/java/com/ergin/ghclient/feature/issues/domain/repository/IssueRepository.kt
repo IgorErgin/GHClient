@@ -9,4 +9,5 @@ import com.ergin.ghclient.feature.issues.domain.model.Issue
 interface IssueRepository {
     suspend fun createIssue(owner: OwnerName, repo: RepoName, title: String, body: String): Result<Unit, DomainError.Network>
     suspend fun getIssues(owner: OwnerName, repo: RepoName): Result<List<Issue>, DomainError.Network>
+    suspend fun updateIssue(owner: OwnerName, repo: RepoName, issueNumber: Int, title: String?, body: String?, state: String?): Result<Unit, DomainError.Network>
 }

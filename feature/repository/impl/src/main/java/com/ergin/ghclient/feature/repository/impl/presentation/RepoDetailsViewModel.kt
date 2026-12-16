@@ -8,6 +8,8 @@ import com.ergin.ghclient.core.domain.Result
 import com.ergin.ghclient.core.domain.model.OwnerName
 import com.ergin.ghclient.core.domain.model.RepoName
 import com.ergin.ghclient.feature.issues.domain.usecase.GetIssuesUseCase
+import com.ergin.ghclient.feature.issues.domain.repository.IssueRepository
+import com.ergin.ghclient.feature.repository.domain.repository.RepoDetailsRepository
 import com.ergin.ghclient.feature.repository.domain.usecase.GetCommitsUseCase
 import com.ergin.ghclient.feature.repository.domain.usecase.GetPullRequestsUseCase
 import com.ergin.ghclient.feature.repository.domain.usecase.GetRepoContentsUseCase
@@ -36,6 +38,8 @@ class RepoDetailsViewModel @Inject constructor(
     private val getCommitsUseCase: GetCommitsUseCase,
     private val getIssuesUseCase: GetIssuesUseCase,
     private val getPullRequestsUseCase: GetPullRequestsUseCase,
+    private val issueRepository: IssueRepository,
+    private val repoDetailsRepository: RepoDetailsRepository,
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
@@ -79,8 +83,31 @@ class RepoDetailsViewModel @Inject constructor(
                     )
                 }
             }
+            is RepoDetailsEvent.DeleteFileClicked -> viewModelScope.launch {
+                when (val result = repoDetailsRepository.deleteFile(OwnerName(_uiState.value.owner), RepoName(_uiState.value.repoName), event.path, event.sha)) {
+                    is Result.Success -> {
+                        _uiState.update { state -> state.copy(fileNodes = state.fileNodes.filterNot { it.path == event.path }) }
+                        _effect.send(RepoDetailsEffect.ShowSnackbar("Файл удалён"))
+                    }
+                    is Result.Error -> _effect.send(RepoDetailsEffect.ShowSnackbar(mapErrorToMessage(result.error)))
+                }
+            }
+            is RepoDetailsEvent.UpdateIssueClicked -> updateIssue(event.number, event.title, event.body, null)
+            is RepoDetailsEvent.CloseIssueClicked -> updateIssue(event.number, null, null, "closed")
             RepoDetailsEvent.RetryClicked, RepoDetailsEvent.SyncClicked -> {
                 loadData(_uiState.value.owner, _uiState.value.repoName)
+            }
+        }
+    }
+
+    private fun updateIssue(number: Int, title: String?, body: String?, state: String?) {
+        viewModelScope.launch {
+            when (val result = issueRepository.updateIssue(OwnerName(_uiState.value.owner), RepoName(_uiState.value.repoName), number, title, body, state)) {
+                is Result.Success -> {
+                    _effect.send(RepoDetailsEffect.ShowSnackbar("Issue обновлён"))
+                    loadData(_uiState.value.owner, _uiState.value.repoName)
+                }
+                is Result.Error -> _effect.send(RepoDetailsEffect.ShowSnackbar(mapErrorToMessage(result.error)))
             }
         }
     }

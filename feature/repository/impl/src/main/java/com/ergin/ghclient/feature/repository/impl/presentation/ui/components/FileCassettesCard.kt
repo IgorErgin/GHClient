@@ -15,6 +15,12 @@ import androidx.compose.material.icons.filled.DataObject
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.Card
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +37,7 @@ import com.ergin.ghclient.ui.theme.GHClientTheme
 @Composable
 fun FileCassettesCard(
     fileNodes: List<FileNode>,
+    onDeleteFile: (FileNode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -81,7 +88,8 @@ fun FileCassettesCard(
                         FileCassetteRow(
                             name = node.name,
                             isFolder = node.type == FileNode.FileType.DIRECTORY,
-                            sizeBytes = node.size
+                            sizeBytes = node.size,
+                            onDelete = { onDeleteFile(node) }
                         )
                     }
                 }
@@ -94,8 +102,17 @@ fun FileCassettesCard(
 private fun FileCassetteRow(
     name: String,
     isFolder: Boolean,
-    sizeBytes: Long
+    sizeBytes: Long,
+    onDelete: () -> Unit
 ) {
+    var confirming by remember(name) { mutableStateOf(false) }
+    if (confirming) AlertDialog(
+        onDismissRequest = { confirming = false },
+        title = { Text("Удалить файл?") },
+        text = { Text(name) },
+        confirmButton = { TextButton(onClick = { confirming = false; onDelete() }) { Text("Удалить") } },
+        dismissButton = { TextButton(onClick = { confirming = false }) { Text("Отмена") } }
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -127,6 +144,7 @@ private fun FileCassetteRow(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.outline
         )
+        if (!isFolder) TextButton(onClick = { confirming = true }) { Text("Удалить") }
     }
 }
 

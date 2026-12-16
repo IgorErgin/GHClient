@@ -13,6 +13,7 @@ interface RepoDetailsRepository {
     suspend fun getRepoDetails(owner: OwnerName, repo: RepoName): Result<RepoDetails, DomainError.Network>
     suspend fun getRepoReadme(owner: OwnerName, repo: RepoName): Result<String, DomainError.Network>
     suspend fun getRepoContents(owner: OwnerName, repo: RepoName, path: String = ""): Result<List<FileNode>, DomainError.Network>
+    suspend fun deleteFile(owner: OwnerName, repo: RepoName, path: String, sha: String): Result<Unit, DomainError.Network>
     suspend fun getCommits(owner: OwnerName, repo: RepoName): Result<List<Commit>, DomainError.Network>
     suspend fun getPullRequests(owner: OwnerName, repo: RepoName): Result<List<PullRequest>, DomainError.Network>
 }

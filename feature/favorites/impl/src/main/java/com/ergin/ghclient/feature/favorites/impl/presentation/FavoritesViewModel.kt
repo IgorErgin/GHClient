@@ -58,6 +58,7 @@ class FavoritesViewModel @Inject constructor(
                         toggleFavoriteUseCase(event.repo)
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
+                        _effect.send(FavoritesEffect.ShowSnackbar("Не удалось изменить звезду на GitHub"))
                     }
                 }
             }

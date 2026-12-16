@@ -39,6 +39,9 @@ sealed interface RepoDetailsEvent : UiEvent {
     data class BranchSelected(val branch: String) : RepoDetailsEvent
     data object BackClicked : RepoDetailsEvent
     data object CreateIssueClicked : RepoDetailsEvent
+    data class DeleteFileClicked(val path: String, val sha: String) : RepoDetailsEvent
+    data class UpdateIssueClicked(val number: Int, val title: String, val body: String) : RepoDetailsEvent
+    data class CloseIssueClicked(val number: Int) : RepoDetailsEvent
     data object RetryClicked : RepoDetailsEvent
     data object SyncClicked : RepoDetailsEvent
 }

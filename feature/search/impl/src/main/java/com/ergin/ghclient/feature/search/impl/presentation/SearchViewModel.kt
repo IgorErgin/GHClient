@@ -139,6 +139,7 @@ class SearchViewModel @Inject constructor(
                 search()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
+                _effect.send(SearchEffect.ShowSnackbar("Не удалось изменить звезду на GitHub"))
             }
         }
     }

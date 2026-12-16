@@ -8,6 +8,6 @@ interface FavoritesRepository {
     fun getFavoriteRepos(): Flow<List<Repo>>
     
     suspend fun addFavorite(repo: Repo)
-    suspend fun removeFavorite(repoId: RepoId)
+    suspend fun removeFavorite(repo: Repo)
     suspend fun isFavorite(repoId: RepoId): Boolean
 }

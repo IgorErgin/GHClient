@@ -89,6 +89,15 @@ class RepoDetailsRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun deleteFile(owner: OwnerName, repo: RepoName, path: String, sha: String): Result<Unit, DomainError.Network> {
+        return when (val result = safeApiCall {
+            repositoryApi.deleteFile(owner.value, repo.value, path, com.ergin.ghclient.feature.repository.impl.data.remote.model.DeleteFileRequestDto("Delete $path", sha))
+        }) {
+            is Result.Success -> Result.Success(Unit)
+            is Result.Error -> Result.Error(result.error)
+        }
+    }
+
     override suspend fun getCommits(
         owner: OwnerName,
         repo: RepoName

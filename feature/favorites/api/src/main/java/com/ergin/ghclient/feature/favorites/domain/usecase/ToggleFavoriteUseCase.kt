@@ -10,7 +10,7 @@ class ToggleFavoriteUseCase @Inject constructor(
     suspend operator fun invoke(repo: Repo) {
         val isFav = favoritesRepository.isFavorite(repo.id)
         if (isFav) {
-            favoritesRepository.removeFavorite(repo.id)
+            favoritesRepository.removeFavorite(repo)
         } else {
             favoritesRepository.addFavorite(repo)
         }
