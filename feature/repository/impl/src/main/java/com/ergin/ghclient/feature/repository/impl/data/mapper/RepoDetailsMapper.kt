@@ -5,12 +5,16 @@ import com.ergin.ghclient.core.domain.model.OwnerName
 import com.ergin.ghclient.core.domain.model.RepoId
 import com.ergin.ghclient.core.domain.model.Sha
 import com.ergin.ghclient.feature.repository.domain.model.Commit
+import com.ergin.ghclient.feature.repository.domain.model.CommitDiff
+import com.ergin.ghclient.feature.repository.domain.model.ChangedFile
 import com.ergin.ghclient.feature.repository.domain.model.FileNode
 import com.ergin.ghclient.feature.repository.domain.model.PullRequest
 import com.ergin.ghclient.feature.repository.domain.model.PullRequestId
 import com.ergin.ghclient.feature.repository.domain.model.RepoDetails
 import com.ergin.ghclient.feature.repository.impl.data.remote.model.CommitDto
+import com.ergin.ghclient.feature.repository.impl.data.remote.model.CommitDiffDto
 import com.ergin.ghclient.feature.repository.impl.data.remote.model.FileNodeDto
+import com.ergin.ghclient.feature.repository.impl.data.remote.model.FileContentDto
 import com.ergin.ghclient.feature.repository.impl.data.remote.model.PullRequestDto
 import com.ergin.ghclient.feature.repository.impl.data.remote.model.ReadmeDto
 import com.ergin.ghclient.feature.repository.impl.data.remote.model.RepoDetailsDto
@@ -62,6 +66,17 @@ fun RepoDetails.toEntity(readmeContent: String? = null): RepoDetailsEntity {
     )
 }
 
+fun FileContentDto.toDomain(): String {
+    val raw = content ?: return ""
+    if (encoding != "base64") return raw
+    val normalized = raw.replace("\n", "").replace("\r", "")
+    return try {
+        String(Base64.getDecoder().decode(normalized), Charsets.UTF_8)
+    } catch (e: IllegalArgumentException) {
+        raw
+    }
+}
+
 fun ReadmeDto.toDomain(): String {
     val rawContent = content ?: return ""
     val cleanContent = rawContent.replace("\n", "").replace("\r", "")
@@ -90,6 +105,12 @@ fun FileNodeDto.toDomain(): FileNode {
         sha = Sha(sha)
     )
 }
+
+fun CommitDiffDto.toDomain(): CommitDiff = CommitDiff(
+    sha = sha,
+    message = commit.message,
+    files = files.map { ChangedFile(it.filename, it.status, it.additions, it.deletions, it.patch) }
+)
 
 fun CommitDto.toDomain(): Commit {
     return Commit(

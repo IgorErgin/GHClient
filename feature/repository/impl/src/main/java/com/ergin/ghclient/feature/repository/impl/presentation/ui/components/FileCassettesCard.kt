@@ -43,6 +43,7 @@ fun FileCassettesCard(
     onOpenDirectory: (FileNode) -> Unit = {},
     onBackDirectory: () -> Unit = {},
     onDeleteFile: (FileNode) -> Unit = {},
+    onOpenFile: (FileNode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -99,7 +100,8 @@ fun FileCassettesCard(
                             sizeBytes = node.size,
                             isOffline = isOffline,
                             onDelete = { onDeleteFile(node) },
-                            onOpen = { onOpenDirectory(node) }
+                            onOpen = { onOpenDirectory(node) },
+                            onView = { onOpenFile(node) }
                         )
                     }
                 }
@@ -115,7 +117,8 @@ private fun FileCassetteRow(
     sizeBytes: Long,
     isOffline: Boolean,
     onDelete: () -> Unit,
-    onOpen: () -> Unit
+    onOpen: () -> Unit,
+    onView: () -> Unit
 ) {
     var confirming by remember(name) { mutableStateOf(false) }
     if (confirming) AlertDialog(
@@ -157,7 +160,10 @@ private fun FileCassetteRow(
             color = MaterialTheme.colorScheme.outline
         )
         if (isFolder) TextButton(onClick = onOpen, enabled = !isOffline) { Text("Открыть") }
-        else TextButton(onClick = { confirming = true }, enabled = !isOffline) { Text("Удалить") }
+        else {
+            TextButton(onClick = onView, enabled = !isOffline) { Text("Просмотр") }
+            TextButton(onClick = { confirming = true }, enabled = !isOffline) { Text("Удалить") }
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 package com.ergin.ghclient.feature.repository.impl.presentation.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import com.ergin.ghclient.ui.theme.GHClientTheme
 @Composable
 fun RepoCommitsCassette(
     commits: List<Commit>,
+    onCommitClick: (Commit) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -81,7 +83,7 @@ fun RepoCommitsCassette(
                     )
                 } else {
                     commits.take(10).forEach { commit ->
-                        CommitRow(commit = commit)
+                        CommitRow(commit = commit, onClick = { onCommitClick(commit) })
                     }
                 }
             }
@@ -90,11 +92,12 @@ fun RepoCommitsCassette(
 }
 
 @Composable
-private fun CommitRow(commit: Commit) {
+private fun CommitRow(commit: Commit, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(onClick = onClick)
             .padding(10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top

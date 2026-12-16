@@ -1,11 +1,20 @@
 package com.ergin.ghclient.feature.repository.impl.presentation.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.Scaffold
@@ -39,6 +48,7 @@ import com.ergin.ghclient.feature.repository.impl.presentation.contract.RepoDeta
 import com.ergin.ghclient.feature.repository.impl.presentation.contract.RepoTab
 import com.ergin.ghclient.feature.repository.impl.presentation.ui.components.BranchTelemetryBar
 import com.ergin.ghclient.feature.repository.impl.presentation.ui.components.CreateIssueActionButton
+import com.ergin.ghclient.feature.repository.impl.presentation.ui.components.CommitDiffViewer
 import com.ergin.ghclient.feature.repository.impl.presentation.ui.components.FileCassettesCard
 import com.ergin.ghclient.feature.repository.impl.presentation.ui.components.RepoCommitsCassette
 import com.ergin.ghclient.feature.repository.impl.presentation.ui.components.RepoContentCassetteBlock
@@ -126,7 +136,9 @@ fun RepoDetailsScreen(
                 // Real Branch & Telemetry Bar
                 BranchTelemetryBar(
                     selectedBranch = uiState.selectedBranch,
-                    onBranchClick = { onEvent(RepoDetailsEvent.BranchSelected("master*")) },
+                    branches = if (uiState.isOffline) emptyList() else uiState.branches,
+                    isLoadingBranches = uiState.isLoadingBranches,
+                    onBranchSelected = { onEvent(RepoDetailsEvent.BranchSelected(it)) },
                     language = uiState.details?.language
                 )
 
@@ -180,10 +192,10 @@ fun RepoDetailsScreen(
                                         )
                                     }
                                     RepoTab.TREE -> {
-                                        FileCassettesCard(fileNodes = uiState.fileNodes, currentPath = uiState.currentPath, isLoading = uiState.isLoadingFiles, isOffline = uiState.isOffline, onOpenDirectory = { onEvent(RepoDetailsEvent.OpenDirectory(it.path)) }, onBackDirectory = { onEvent(RepoDetailsEvent.GoUpDirectory) }, onDeleteFile = { onEvent(RepoDetailsEvent.DeleteFileClicked(it.path, it.sha.value)) })
+                                        FileCassettesCard(fileNodes = uiState.fileNodes, currentPath = uiState.currentPath, isLoading = uiState.isLoadingFiles || uiState.isLoadingBranchContent, isOffline = uiState.isOffline, onOpenDirectory = { onEvent(RepoDetailsEvent.OpenDirectory(it.path)) }, onBackDirectory = { onEvent(RepoDetailsEvent.GoUpDirectory) }, onDeleteFile = { onEvent(RepoDetailsEvent.DeleteFileClicked(it.path, it.sha.value)) }, onOpenFile = { onEvent(RepoDetailsEvent.OpenFile(it.path)) })
                                     }
                                     RepoTab.COMMITS -> {
-                                        RepoCommitsCassette(commits = uiState.commits)
+                                        RepoCommitsCassette(commits = uiState.commits, onCommitClick = { onEvent(RepoDetailsEvent.OpenCommitDiff(it.sha.value)) })
                                     }
                                     RepoTab.ISSUES -> {
                                         RepoIssuesCassette(issues = uiState.issues, hasMore = uiState.hasMoreIssues, isLoadingMore = uiState.isLoadingMoreIssues, isOffline = uiState.isOffline, onLoadMore = { onEvent(RepoDetailsEvent.LoadMoreIssues) }, onEditIssue = { issue, title, body -> onEvent(RepoDetailsEvent.UpdateIssueClicked(issue.number.value, title, body)) }, onCloseIssue = { onEvent(RepoDetailsEvent.CloseIssueClicked(it.number.value)) })
@@ -192,6 +204,48 @@ fun RepoDetailsScreen(
                                         RepoReleasesCassette(pullRequests = uiState.pullRequests)
                                     }
                                 }
+                            }
+
+                            if (uiState.selectedFilePath != null) item {
+                                AlertDialog(
+                                    onDismissRequest = { onEvent(RepoDetailsEvent.CloseFileViewer) },
+                                    title = { Text(uiState.selectedFilePath) },
+                                    text = {
+                                        if (uiState.isLoadingFileContent) CircularProgressIndicator()
+                                        else SelectionContainer {
+                                            Text(
+                                                text = uiState.fileContent ?: "Содержимое файла пусто",
+                                                fontFamily = FontFamily.Monospace,
+                                                modifier = Modifier.verticalScroll(rememberScrollState())
+                                            )
+                                        }
+                                    },
+                                    confirmButton = { TextButton(onClick = { onEvent(RepoDetailsEvent.CloseFileViewer) }) { Text("Закрыть") } }
+                                )
+                            }
+                            if (uiState.isLoadingCommitDiff || uiState.selectedCommitDiff != null) item {
+                                val diff = uiState.selectedCommitDiff
+                                AlertDialog(
+                                    onDismissRequest = { onEvent(RepoDetailsEvent.CloseCommitDiff) },
+                                    title = { Text(if (diff == null) "Загрузка diff…" else "Коммит ${diff.sha.take(7)}") },
+                                    text = {
+                                        if (uiState.isLoadingCommitDiff) CircularProgressIndicator()
+                                        else Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 520.dp)
+                                                .verticalScroll(rememberScrollState()),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Text(
+                                                text = diff?.message.orEmpty(),
+                                                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
+                                            )
+                                            CommitDiffViewer(files = diff?.files.orEmpty())
+                                        }
+                                    },
+                                    confirmButton = { TextButton(onClick = { onEvent(RepoDetailsEvent.CloseCommitDiff) }) { Text("Закрыть") } }
+                                )
                             }
 
                             if (uiState.selectedTab == RepoTab.TREE) item {

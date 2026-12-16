@@ -72,9 +72,7 @@ class RepoDetailsViewModel @Inject constructor(
             is RepoDetailsEvent.TabSelected -> {
                 _uiState.update { it.copy(selectedTab = event.tab) }
             }
-            is RepoDetailsEvent.BranchSelected -> {
-                _uiState.update { it.copy(selectedBranch = event.branch) }
-            }
+            is RepoDetailsEvent.BranchSelected -> selectBranch(event.branch)
             RepoDetailsEvent.BackClicked -> {
                 viewModelScope.launch { _effect.send(RepoDetailsEffect.NavigateBack) }
             }
@@ -100,7 +98,7 @@ class RepoDetailsViewModel @Inject constructor(
             is RepoDetailsEvent.UpdateIssueClicked -> updateIssue(event.number, event.title, event.body, null)
             is RepoDetailsEvent.CloseIssueClicked -> updateIssue(event.number, null, null, "closed")
             RepoDetailsEvent.UploadFileClicked -> viewModelScope.launch {
-                _effect.send(RepoDetailsEffect.NavigateToUploadFile(_uiState.value.owner, _uiState.value.repoName, _uiState.value.details?.defaultBranch.orEmpty()))
+                _effect.send(RepoDetailsEffect.NavigateToUploadFile(_uiState.value.owner, _uiState.value.repoName, _uiState.value.selectedBranch))
             }
             is RepoDetailsEvent.OpenDirectory -> loadDirectory(event.path)
             RepoDetailsEvent.GoUpDirectory -> {
@@ -108,6 +106,10 @@ class RepoDetailsViewModel @Inject constructor(
                 loadDirectory(parent)
             }
             RepoDetailsEvent.LoadMoreIssues -> loadMoreIssues()
+            is RepoDetailsEvent.OpenFile -> loadFile(event.path)
+            RepoDetailsEvent.CloseFileViewer -> _uiState.update { it.copy(selectedFilePath = null, fileContent = null) }
+            is RepoDetailsEvent.OpenCommitDiff -> loadCommitDiff(event.sha)
+            RepoDetailsEvent.CloseCommitDiff -> _uiState.update { it.copy(selectedCommitDiff = null) }
             RepoDetailsEvent.RetryClicked, RepoDetailsEvent.SyncClicked -> {
                 loadData(_uiState.value.owner, _uiState.value.repoName)
             }
@@ -126,16 +128,83 @@ class RepoDetailsViewModel @Inject constructor(
         }
     }
 
+    private fun loadFile(path: String) {
+        _uiState.update { it.copy(selectedFilePath = path, fileContent = null, isLoadingFileContent = true) }
+        viewModelScope.launch {
+            when (val result = repoDetailsRepository.getFileContent(
+                OwnerName(_uiState.value.owner), RepoName(_uiState.value.repoName), path,
+                _uiState.value.selectedBranch.removeSuffix("*")
+            )) {
+                is Result.Success -> _uiState.update { it.copy(fileContent = result.data, isLoadingFileContent = false) }
+                is Result.Error -> {
+                    _uiState.update { it.copy(isLoadingFileContent = false) }
+                    _effect.send(RepoDetailsEffect.ShowSnackbar(mapErrorToMessage(result.error)))
+                }
+            }
+        }
+    }
+
+    private fun loadCommitDiff(sha: String) {
+        _uiState.update { it.copy(selectedCommitDiff = null, isLoadingCommitDiff = true) }
+        viewModelScope.launch {
+            when (val result = repoDetailsRepository.getCommitDiff(
+                OwnerName(_uiState.value.owner), RepoName(_uiState.value.repoName), sha
+            )) {
+                is Result.Success -> _uiState.update { it.copy(selectedCommitDiff = result.data, isLoadingCommitDiff = false) }
+                is Result.Error -> {
+                    _uiState.update { it.copy(isLoadingCommitDiff = false) }
+                    _effect.send(RepoDetailsEffect.ShowSnackbar(mapErrorToMessage(result.error)))
+                }
+            }
+        }
+    }
+
     private fun loadDirectory(path: String) {
         if (_uiState.value.isLoadingFiles) return
         _uiState.update { it.copy(isLoadingFiles = true) }
         viewModelScope.launch {
-            when (val result = getRepoContentsUseCase(OwnerName(_uiState.value.owner), RepoName(_uiState.value.repoName), path)) {
+            when (val result = getRepoContentsUseCase(
+                OwnerName(_uiState.value.owner), RepoName(_uiState.value.repoName), path,
+                _uiState.value.selectedBranch.takeIf { it.isNotBlank() }
+            )) {
                 is Result.Success -> _uiState.update { it.copy(currentPath = path, fileNodes = result.data, isLoadingFiles = false) }
                 is Result.Error -> {
                     _uiState.update { it.copy(isLoadingFiles = false) }
                     _effect.send(RepoDetailsEffect.ShowSnackbar(mapErrorToMessage(result.error)))
                 }
+            }
+        }
+    }
+
+    private fun selectBranch(branch: String) {
+        if (branch == _uiState.value.selectedBranch || _uiState.value.isOffline) return
+        _uiState.update {
+            it.copy(
+                selectedBranch = branch,
+                currentPath = "",
+                fileNodes = emptyList(),
+                isLoadingBranchContent = true
+            )
+        }
+        viewModelScope.launch {
+            val owner = OwnerName(_uiState.value.owner)
+            val repo = RepoName(_uiState.value.repoName)
+            val contents = getRepoContentsUseCase(owner, repo, "", branch)
+            val readme = getRepoReadmeUseCase(owner, repo, branch)
+            val commits = getCommitsUseCase(owner, repo, branch)
+            _uiState.update { state ->
+                state.copy(
+                    fileNodes = (contents as? Result.Success)?.data.orEmpty(),
+                    readmeContent = (readme as? Result.Success)?.data ?: state.readmeContent,
+                    commits = (commits as? Result.Success)?.data.orEmpty(),
+                    currentPath = "",
+                    isLoadingBranchContent = false
+                )
+            }
+            when {
+                contents is Result.Error -> _effect.send(RepoDetailsEffect.ShowSnackbar(mapErrorToMessage(contents.error)))
+                readme is Result.Error -> _effect.send(RepoDetailsEffect.ShowSnackbar(mapErrorToMessage(readme.error)))
+                commits is Result.Error -> _effect.send(RepoDetailsEffect.ShowSnackbar(mapErrorToMessage(commits.error)))
             }
         }
     }
@@ -168,35 +237,42 @@ class RepoDetailsViewModel @Inject constructor(
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val connected = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
             ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-        _uiState.update { it.copy(isLoading = true, errorMessage = null, isOffline = !connected, currentPath = "", fileNodes = emptyList(), issues = emptyList(), issuesPage = 0, hasMoreIssues = false) }
+        _uiState.update { it.copy(isLoading = true, isLoadingBranches = true, errorMessage = null, isOffline = !connected, currentPath = "", fileNodes = emptyList(), issues = emptyList(), issuesPage = 0, hasMoreIssues = false) }
 
         viewModelScope.launch {
             try {
                 when (val detailsResult = getRepoDetailsUseCase(owner, repo)) {
                     is Result.Success -> {
+                        _uiState.update { it.copy(details = detailsResult.data, isLoadingBranches = true) }
+                        val branchesResult = repoDetailsRepository.getBranches(owner, repo)
+                        val currentBranch = _uiState.value.selectedBranch
+                        val branches = (branchesResult as? Result.Success)?.data.orEmpty()
+                        val selectedBranch = currentBranch.takeIf { it in branches }
+                            ?: detailsResult.data.defaultBranch
                         _uiState.update {
                             it.copy(
-                                details = detailsResult.data,
-                                selectedBranch = "${detailsResult.data.defaultBranch}*",
+                                branches = branches,
+                                selectedBranch = selectedBranch,
+                                isLoadingBranches = false,
                                 isLoading = false,
                                 errorMessage = null
                             )
                         }
 
-                        // Load Readme in background
-                        val readmeResult = getRepoReadmeUseCase(owner, repo)
+                        // Load README for the selected branch.
+                        val readmeResult = getRepoReadmeUseCase(owner, repo, selectedBranch)
                         if (readmeResult is Result.Success) {
                             _uiState.update { it.copy(readmeContent = readmeResult.data) }
                         }
 
                         // Load Contents in background
-                        val contentsResult = getRepoContentsUseCase(owner, repo, "")
+                        val contentsResult = getRepoContentsUseCase(owner, repo, "", selectedBranch)
                         if (contentsResult is Result.Success) {
                             _uiState.update { it.copy(fileNodes = contentsResult.data, currentPath = "") }
                         }
 
                         // Load Commits in background
-                        val commitsResult = getCommitsUseCase(owner, repo)
+                        val commitsResult = getCommitsUseCase(owner, repo, selectedBranch)
                         if (commitsResult is Result.Success) {
                             _uiState.update { it.copy(commits = commitsResult.data) }
                         }

@@ -11,7 +11,7 @@ import javax.inject.Inject
 class GetCommitsUseCase @Inject constructor(
     private val repository: RepoDetailsRepository
 ) {
-    suspend operator fun invoke(owner: OwnerName, repo: RepoName): Result<List<Commit>, DomainError.Network> {
-        return repository.getCommits(owner, repo)
+    suspend operator fun invoke(owner: OwnerName, repo: RepoName, branch: String? = null): Result<List<Commit>, DomainError.Network> {
+        return repository.getCommits(owner, repo, branch)
     }
 }
