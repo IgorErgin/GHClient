@@ -12,6 +12,7 @@ import com.ergin.ghclient.feature.search.impl.presentation.contract.SearchEvent
 import com.ergin.ghclient.feature.search.impl.presentation.contract.SearchState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +38,9 @@ class SearchViewModel @Inject constructor(
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
     val effect = _effect.receiveAsFlow()
+    private var searchJob: Job? = null
+    private var loadMoreJob: Job? = null
+    private var activeQuery: String = ""
 
     init {
         search()
@@ -51,9 +55,8 @@ class SearchViewModel @Inject constructor(
                 _uiState.update { it.copy(selectedLanguage = event.language) }
                 search()
             }
-            SearchEvent.SearchClicked, SearchEvent.RetryClicked, SearchEvent.SyncClicked -> {
-                search()
-            }
+            SearchEvent.SearchClicked, SearchEvent.RetryClicked, SearchEvent.SyncClicked -> search()
+            SearchEvent.LoadMoreClicked -> loadMore()
             is SearchEvent.RepoClicked -> {
                 viewModelScope.launch {
                     _effect.send(
@@ -71,63 +74,64 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun search() {
-        val rawQuery = _uiState.value.query.trim()
-        val queryToSearch = rawQuery.ifBlank { "kotlin" }
-
-        val lang = _uiState.value.selectedLanguage
-        val finalQuery = if (!lang.isNullOrBlank() && lang != "ВСЕ") {
-            "$queryToSearch language:${lang.lowercase()}"
-        } else {
-            queryToSearch
-        }
-
-        _uiState.update { it.copy(isLoading = true, errorMessage = null, isOffline = false) }
-
-        viewModelScope.launch {
+        val query = _uiState.value.query.trim().ifBlank { "kotlin" }
+        val language = _uiState.value.selectedLanguage
+        activeQuery = if (!language.isNullOrBlank() && language != "ВСЕ") {
+            "$query language:${language.lowercase()}"
+        } else query
+        searchJob?.cancel()
+        loadMoreJob?.cancel()
+        _uiState.update { it.copy(isLoading = true, isLoadingMore = false, hasMore = false, page = 0, errorMessage = null, isOffline = false) }
+        searchJob = viewModelScope.launch {
             try {
-                when (val result = searchReposUseCase(query = finalQuery, page = 1)) {
-                    is Result.Success -> {
-                        _uiState.update {
-                            it.copy(
-                                repos = result.data,
-                                isLoading = false,
-                                isOffline = false,
-                                errorMessage = null
-                            )
-                        }
+                when (val result = searchReposUseCase(activeQuery, page = 1)) {
+                    is Result.Success -> _uiState.update {
+                        it.copy(repos = result.data, page = 1, hasMore = result.data.size == 30,
+                            isLoading = false, isOffline = false, errorMessage = null)
                     }
                     is Result.Error -> {
                         if (result.error == DomainError.Network.NO_INTERNET) {
-                            val cachedRepos = searchReposUseCase.getCachedRepositories().first()
-                            if (cachedRepos.isNotEmpty()) {
-                                _uiState.update {
-                                    it.copy(
-                                        repos = cachedRepos,
-                                        isLoading = false,
-                                        isOffline = true,
-                                        errorMessage = null
-                                    )
-                                }
+                            val cached = searchReposUseCase.getCachedRepositories().first()
+                            if (cached.isNotEmpty()) {
+                                _uiState.update { it.copy(repos = cached, page = 0, hasMore = false,
+                                    isLoading = false, isOffline = true, errorMessage = null) }
                                 return@launch
                             }
                         }
-
-                        _uiState.update {
-                            it.copy(
-                                isLoading = false,
-                                errorMessage = mapErrorToMessage(result.error)
-                            )
-                        }
+                        _uiState.update { it.copy(isLoading = false, errorMessage = mapErrorToMessage(result.error)) }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        errorMessage = "Произошла непредвиденная ошибка"
-                    )
+                _uiState.update { it.copy(isLoading = false, errorMessage = "Произошла непредвиденная ошибка") }
+            }
+        }
+    }
+
+    private fun loadMore() {
+        val current = _uiState.value
+        if (current.isLoading || current.isLoadingMore || !current.hasMore || current.isOffline) return
+        val nextPage = current.page + 1
+        val query = activeQuery
+        _uiState.update { it.copy(isLoadingMore = true) }
+        loadMoreJob = viewModelScope.launch {
+            try {
+                when (val result = searchReposUseCase(query, page = nextPage)) {
+                    is Result.Success -> _uiState.update { state ->
+                        state.copy(repos = (state.repos + result.data).distinctBy { it.id.value },
+                            page = nextPage, hasMore = result.data.size == 30, isLoadingMore = false)
+                    }
+                    is Result.Error -> {
+                        _uiState.update { it.copy(isLoadingMore = false) }
+                        _effect.send(SearchEffect.ShowSnackbar(mapErrorToMessage(result.error)))
+                    }
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isLoadingMore = false) }
+                _effect.send(SearchEffect.ShowSnackbar("Не удалось загрузить следующую страницу"))
             }
         }
     }
@@ -149,6 +153,9 @@ class SearchViewModel @Inject constructor(
             DomainError.Network.NO_INTERNET -> "Отсутствует подключение к интернету"
             DomainError.Network.TIMEOUT -> "Превышено время ожидания ответа"
             DomainError.Network.UNAUTHORIZED -> "Ошибка авторизации"
+            DomainError.Network.FORBIDDEN -> "Недостаточно прав на GitHub"
+            DomainError.Network.CONFLICT -> "Конфликт изменений: обновите данные и повторите"
+            DomainError.Network.VALIDATION_ERROR -> "GitHub отклонил данные запроса"
             DomainError.Network.NOT_FOUND -> "Репозитории не найдены"
             DomainError.Network.SERVER_ERROR -> "Ошибка сервера GitHub"
             DomainError.Network.UNKNOWN -> "Неизвестная ошибка сети"

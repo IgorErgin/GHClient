@@ -10,6 +10,9 @@ sealed interface DomainError {
         NO_INTERNET,
         SERVER_ERROR,
         UNAUTHORIZED, // Для перехвата 401 и логаута
+        FORBIDDEN,
+        CONFLICT,
+        VALIDATION_ERROR,
         NOT_FOUND,
         UNKNOWN
     }

@@ -11,6 +11,9 @@ data class SearchState(
     val selectedLanguage: String? = null,
     val availableLanguages: List<String> = listOf("ВСЕ", "KOTLIN", "RUST", "TYPESCRIPT", "C/ASM"),
     val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val hasMore: Boolean = false,
+    val page: Int = 0,
     val isOffline: Boolean = false,
     val errorMessage: String? = null
 ) : UiState
@@ -19,6 +22,7 @@ sealed interface SearchEvent : UiEvent {
     data class QueryChanged(val query: String) : SearchEvent
     data class LanguageFilterSelected(val language: String?) : SearchEvent
     data object SearchClicked : SearchEvent
+    data object LoadMoreClicked : SearchEvent
     data class RepoClicked(val repo: Repo) : SearchEvent
     data class ToggleFavoriteClicked(val repo: Repo) : SearchEvent
     data object RetryClicked : SearchEvent

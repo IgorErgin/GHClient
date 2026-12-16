@@ -14,6 +14,7 @@ import com.ergin.ghclient.feature.issues.impl.presentation.ui.CreateIssueRoute
 import com.ergin.ghclient.feature.profile.impl.presentation.ui.ProfileRoute
 import com.ergin.ghclient.feature.repository.impl.presentation.ui.RepoDetailsRoute
 import com.ergin.ghclient.feature.search.impl.presentation.ui.SearchRoute
+import com.ergin.ghclient.upload.UploadFileRoute
 
 @Composable
 fun GHClientNavHost(
@@ -73,8 +74,15 @@ fun GHClientNavHost(
                 },
                 onNavigateToCreateIssue = { owner, repoName ->
                     navController.navigate(CreateIssueDestination(owner = owner, repoName = repoName))
+                },
+                onNavigateToUploadFile = { owner, repoName, branch ->
+                    navController.navigate(UploadFileDestination(owner, repoName, branch))
                 }
             )
+        }
+
+        composable<UploadFileDestination> {
+            UploadFileRoute(onBack = { navController.popBackStack() })
         }
 
         composable<CreateIssueDestination> {

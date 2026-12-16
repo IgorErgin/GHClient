@@ -23,8 +23,13 @@ data class RepoDetailsState(
     val details: RepoDetails? = null,
     val readmeContent: String? = null,
     val fileNodes: List<FileNode> = emptyList(),
+    val currentPath: String = "",
+    val isLoadingFiles: Boolean = false,
     val commits: List<Commit> = emptyList(),
     val issues: List<Issue> = emptyList(),
+    val issuesPage: Int = 0,
+    val hasMoreIssues: Boolean = false,
+    val isLoadingMoreIssues: Boolean = false,
     val pullRequests: List<PullRequest> = emptyList(),
     val selectedTab: RepoTab = RepoTab.README,
     val selectedBranch: String = "master*",
@@ -39,6 +44,10 @@ sealed interface RepoDetailsEvent : UiEvent {
     data class BranchSelected(val branch: String) : RepoDetailsEvent
     data object BackClicked : RepoDetailsEvent
     data object CreateIssueClicked : RepoDetailsEvent
+    data object UploadFileClicked : RepoDetailsEvent
+    data class OpenDirectory(val path: String) : RepoDetailsEvent
+    data object GoUpDirectory : RepoDetailsEvent
+    data object LoadMoreIssues : RepoDetailsEvent
     data class DeleteFileClicked(val path: String, val sha: String) : RepoDetailsEvent
     data class UpdateIssueClicked(val number: Int, val title: String, val body: String) : RepoDetailsEvent
     data class CloseIssueClicked(val number: Int) : RepoDetailsEvent
@@ -49,5 +58,6 @@ sealed interface RepoDetailsEvent : UiEvent {
 sealed interface RepoDetailsEffect : UiEffect {
     data object NavigateBack : RepoDetailsEffect
     data class NavigateToCreateIssue(val owner: String, val repoName: String) : RepoDetailsEffect
+    data class NavigateToUploadFile(val owner: String, val repoName: String, val branch: String) : RepoDetailsEffect
     data class ShowSnackbar(val message: String) : RepoDetailsEffect
 }

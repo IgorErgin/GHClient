@@ -11,7 +11,7 @@ import javax.inject.Inject
 class GetIssuesUseCase @Inject constructor(
     private val issueRepository: IssueRepository
 ) {
-    suspend operator fun invoke(owner: OwnerName, repo: RepoName): Result<List<Issue>, DomainError.Network> {
-        return issueRepository.getIssues(owner, repo)
+    suspend operator fun invoke(owner: OwnerName, repo: RepoName, page: Int = 1): Result<List<Issue>, DomainError.Network> {
+        return issueRepository.getIssues(owner, repo, page)
     }
 }

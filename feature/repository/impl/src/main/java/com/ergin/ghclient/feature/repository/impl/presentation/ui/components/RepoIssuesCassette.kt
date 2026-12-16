@@ -39,6 +39,10 @@ import com.ergin.ghclient.ui.theme.GHClientTheme
 @Composable
 fun RepoIssuesCassette(
     issues: List<Issue>,
+    hasMore: Boolean = false,
+    isLoadingMore: Boolean = false,
+    isOffline: Boolean = false,
+    onLoadMore: () -> Unit = {},
     onEditIssue: (Issue, String, String) -> Unit = { _, _, _ -> },
     onCloseIssue: (Issue) -> Unit = {},
     modifier: Modifier = Modifier
@@ -87,17 +91,19 @@ fun RepoIssuesCassette(
                         modifier = Modifier.padding(vertical = 4.dp)
                     )
                 } else {
-                    issues.take(8).forEach { issue ->
-                        IssueRow(issue = issue, onEdit = { title, body -> onEditIssue(issue, title, body) }, onClose = { onCloseIssue(issue) })
+                    issues.forEach { issue ->
+                        IssueRow(issue = issue, isOffline = isOffline, onEdit = { title, body -> onEditIssue(issue, title, body) }, onClose = { onCloseIssue(issue) })
                     }
                 }
+                if (hasMore && !isOffline) TextButton(onClick = onLoadMore, enabled = !isLoadingMore) { Text(if (isLoadingMore) "Загрузка…" else "Загрузить ещё") }
+                if (isOffline) Text("Офлайн: показан сохранённый список; изменения недоступны")
             }
         }
     }
 }
 
 @Composable
-private fun IssueRow(issue: Issue, onEdit: (String, String) -> Unit, onClose: () -> Unit) {
+private fun IssueRow(issue: Issue, isOffline: Boolean, onEdit: (String, String) -> Unit, onClose: () -> Unit) {
     var editing by remember(issue.number.value) { mutableStateOf(false) }
     var title by remember(issue.number.value) { mutableStateOf(issue.title) }
     var body by remember(issue.number.value) { mutableStateOf(issue.body.orEmpty()) }
@@ -149,8 +155,8 @@ private fun IssueRow(issue: Issue, onEdit: (String, String) -> Unit, onClose: ()
                 maxLines = 2
             )
             Row {
-                TextButton(onClick = { editing = true }) { Text("Изменить") }
-                if (issue.state == Issue.IssueState.OPEN) TextButton(onClick = onClose) { Text("Закрыть") }
+                TextButton(onClick = { editing = true }, enabled = !isOffline) { Text("Изменить") }
+                if (issue.state == Issue.IssueState.OPEN) TextButton(onClick = onClose, enabled = !isOffline) { Text("Закрыть") }
             }
         }
 
