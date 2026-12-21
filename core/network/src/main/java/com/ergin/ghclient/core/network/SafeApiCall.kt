@@ -1,6 +1,5 @@
 package com.ergin.ghclient.core.network
 
-import android.util.Log
 import com.ergin.ghclient.core.domain.DomainError
 import com.ergin.ghclient.core.domain.Result
 import retrofit2.HttpException
@@ -8,17 +7,13 @@ import java.io.IOException
 import java.net.SocketTimeoutException
 import kotlinx.coroutines.CancellationException
 
-const val NETWORK_LOG_TAG = "NetworkLayer"
-
 suspend inline fun <T> safeApiCall(
     crossinline apiCall: suspend () -> T
 ): Result<T, DomainError.Network> {
     return try {
         val data = apiCall()
-        Log.d(NETWORK_LOG_TAG, "HTTP Request Succeeded: ${data?.javaClass?.simpleName ?: "Unit"}")
         Result.Success(data)
     } catch (e: HttpException) {
-        Log.e(NETWORK_LOG_TAG, "HTTP Exception ${e.code()}: ${e.message()}", e)
         when (e.code()) {
             401 -> Result.Error(DomainError.Network.UNAUTHORIZED)
             403 -> Result.Error(DomainError.Network.FORBIDDEN)
@@ -30,14 +25,11 @@ suspend inline fun <T> safeApiCall(
         }
     } catch (e: CancellationException) {
         throw e
-    } catch (e: SocketTimeoutException) {
-        Log.e(NETWORK_LOG_TAG, "Network timeout: ${e.message}", e)
+    } catch (_: SocketTimeoutException) {
         Result.Error(DomainError.Network.TIMEOUT)
-    } catch (e: IOException) {
-        Log.e(NETWORK_LOG_TAG, "Network IO Exception: ${e.message}", e)
+    } catch (_: IOException) {
         Result.Error(DomainError.Network.NO_INTERNET)
-    } catch (e: Exception) {
-        Log.e(NETWORK_LOG_TAG, "Unexpected Network Exception: ${e.message}", e)
+    } catch (_: Exception) {
         Result.Error(DomainError.Network.UNKNOWN)
     }
 }

@@ -2,13 +2,14 @@ package com.ergin.ghclient.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
+import androidx.navigation.navDeepLink
+import androidx.navigation.toRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.navDeepLink
 import com.ergin.ghclient.core.ui.components.CrtNavTransitions
 import com.ergin.ghclient.feature.auth.impl.presentation.ui.AuthRoute
+import com.ergin.ghclient.feature.auth.impl.presentation.ui.OAuthCallbackRoute
 import com.ergin.ghclient.feature.favorites.impl.presentation.ui.FavoritesRoute
 import com.ergin.ghclient.feature.issues.impl.presentation.ui.CreateIssueRoute
 import com.ergin.ghclient.feature.profile.impl.presentation.ui.ProfileRoute
@@ -22,8 +23,6 @@ fun GHClientNavHost(
     modifier: Modifier = Modifier,
     startDestination: Any = AuthDestination
 ) {
-    val context = LocalContext.current
-
     NavHost(
         navController = navController,
         startDestination = startDestination,
@@ -33,21 +32,33 @@ fun GHClientNavHost(
         popEnterTransition = { CrtNavTransitions.popEnterTransition },
         popExitTransition = { CrtNavTransitions.popExitTransition }
     ) {
-        composable<AuthDestination>(
-            deepLinks = listOf(
-                navDeepLink {
-                    uriPattern = "ghclient://oauth/callback?code={code}"
-                }
-            )
-        ) { backStackEntry ->
-            val code = backStackEntry.arguments?.getString("code")
+        composable<AuthDestination> {
             AuthRoute(
                 onNavigateToHome = {
                     navController.navigate(SearchDestination) {
                         popUpTo<AuthDestination> { inclusive = true }
                     }
-                },
-                oauthCode = code
+                }
+            )
+        }
+
+        composable<OAuthCallbackDestination>(
+            deepLinks = listOf(
+                navDeepLink {
+                    uriPattern = "ghclient://oauth/callback?code={code}&state={state}&error={error}"
+                }
+            )
+        ) { entry ->
+            val callback = entry.toRoute<OAuthCallbackDestination>()
+            OAuthCallbackRoute(
+                code = callback.code,
+                state = callback.state,
+                error = callback.error,
+                onNavigateToHome = {
+                    navController.navigate(SearchDestination) {
+                        popUpTo<OAuthCallbackDestination> { inclusive = true }
+                    }
+                }
             )
         }
 

@@ -4,14 +4,24 @@ import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -19,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ergin.ghclient.core.ui.components.CrtScreenOverlay
@@ -40,19 +51,12 @@ import kotlinx.coroutines.flow.collectLatest
 @Composable
 fun AuthRoute(
     onNavigateToHome: () -> Unit,
-    oauthCode: String? = null,
     modifier: Modifier = Modifier,
     viewModel: AuthViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
-
-    LaunchedEffect(oauthCode) {
-        if (!oauthCode.isNullOrBlank()) {
-            viewModel.onEvent(AuthEvent.OAuthCodeReceived(oauthCode))
-        }
-    }
 
     LaunchedEffect(Unit) {
         viewModel.effect.collectLatest { effect ->
@@ -80,6 +84,39 @@ fun AuthRoute(
         snackbarHostState = snackbarHostState,
         modifier = modifier
     )
+}
+
+@Composable
+fun OAuthCallbackRoute(
+    code: String?,
+    state: String?,
+    error: String?,
+    onNavigateToHome: () -> Unit,
+    viewModel: AuthViewModel = hiltViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(code, state, error) {
+        if (error != null) {
+            viewModel.onEvent(AuthEvent.OAuthCallbackReceived("", ""))
+        } else if (code != null && state != null) {
+            viewModel.onEvent(AuthEvent.OAuthCallbackReceived(code, state))
+        } else {
+            viewModel.onEvent(AuthEvent.OAuthCallbackReceived("", ""))
+        }
+    }
+    LaunchedEffect(Unit) {
+        viewModel.effect.collectLatest { effect ->
+            if (effect == AuthEffect.NavigateToHome) onNavigateToHome()
+        }
+    }
+    if (uiState.isLoading) {
+        LoadingView()
+    } else {
+        ErrorView(
+            message = uiState.errorMessage ?: "Авторизация GitHub не завершилась.",
+            onRetry = {}
+        )
+    }
 }
 
 @Composable
@@ -123,28 +160,24 @@ fun AuthScreen(
                 }
 
                 when {
-                    uiState.isLoading -> {
-                        item {
-                            LoadingView()
-                        }
-                    }
+                    uiState.isLoading -> item { LoadingView() }
                     uiState.errorMessage != null -> {
                         item {
                             ErrorView(
                                 message = uiState.errorMessage,
-                                onRetry = { onEvent(AuthEvent.SubmitTokenClicked) }
+                                onRetry = { onEvent(AuthEvent.LoginWithOAuthClicked) }
                             )
                         }
                     }
                     else -> {
-                        // Input Controls
                         item {
                             AuthInputControls(
                                 tokenInput = uiState.tokenInput,
                                 onTokenInputChanged = { onEvent(AuthEvent.TokenInputChanged(it)) },
                                 isOfflineModeEnabled = uiState.isOfflineModeEnabled,
                                 onOfflineModeToggled = { onEvent(AuthEvent.OfflineModeToggled(it)) },
-                                onSubmitClick = { onEvent(AuthEvent.LoginWithBrowserClicked) },
+                                onSubmitClick = { onEvent(AuthEvent.LoginWithOAuthClicked) },
+                                onSaveTokenClick = { onEvent(AuthEvent.SubmitTokenClicked) },
                                 onGuestClick = { onEvent(AuthEvent.GuestModeClicked) }
                             )
                         }
@@ -160,15 +193,13 @@ fun AuthScreen(
     }
 }
 
-// === COMPOSE PREVIEWS ===
-
 @Preview(showBackground = true, name = "Auth Screen - Form State")
 @Composable
 fun AuthScreenFormPreview() {
     GHClientTheme {
         AuthScreen(
             uiState = AuthState(
-                tokenInput = "ghp_9A8174b09C883dE11",
+                tokenInput = "",
                 isOfflineModeEnabled = true
             ),
             onEvent = {},
