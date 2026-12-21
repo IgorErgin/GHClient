@@ -15,7 +15,9 @@ data class SearchState(
     val hasMore: Boolean = false,
     val page: Int = 0,
     val isOffline: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    internal val requestId: Long = 0,
+    internal val submittedQuery: String = ""
 ) : UiState
 
 sealed interface SearchEvent : UiEvent {

@@ -9,6 +9,10 @@ interface AuthRepository {
     val isAuthorized: Flow<Boolean>
 
     suspend fun saveToken(token: AccessToken): Result<Unit, DomainError.Local>
-    suspend fun exchangeCodeForToken(code: String): Result<AccessToken, DomainError.Network>
+    suspend fun createAuthorizationUrl(): Result<String, DomainError.Local>
+    suspend fun exchangeAuthorizationCode(
+        code: String,
+        state: String
+    ): Result<AccessToken, DomainError.Network>
     suspend fun clearToken(): Result<Unit, DomainError.Local>
 }

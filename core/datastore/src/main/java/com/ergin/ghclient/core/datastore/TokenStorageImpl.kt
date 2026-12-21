@@ -18,12 +18,25 @@ class TokenStorageImpl @Inject constructor(
     private val accessTokenKey = stringPreferencesKey(KEY_ACCESS_TOKEN)
 
     override val tokenFlow: Flow<AccessToken?> = dataStore.data.map { preferences ->
-        preferences[accessTokenKey]?.let { AccessToken(it) }
+        val storedValue = preferences[accessTokenKey] ?: return@map null
+        val tokenValue = if (TokenCipher.isEncrypted(storedValue)) {
+            TokenCipher.decrypt(storedValue) ?: return@map null
+        } else {
+            val encryptedValue = TokenCipher.encrypt(storedValue)
+            dataStore.edit { currentPreferences ->
+                if (currentPreferences[accessTokenKey] == storedValue) {
+                    currentPreferences[accessTokenKey] = encryptedValue
+                }
+            }
+            storedValue
+        }
+        AccessToken(tokenValue)
     }
 
     override suspend fun saveToken(token: AccessToken) {
+        val encryptedValue = TokenCipher.encrypt(token.value)
         dataStore.edit { preferences ->
-            preferences[accessTokenKey] = token.value
+            preferences[accessTokenKey] = encryptedValue
         }
     }
 

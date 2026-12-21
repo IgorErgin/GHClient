@@ -47,6 +47,7 @@ fun AuthInputControls(
     isOfflineModeEnabled: Boolean,
     onOfflineModeToggled: (Boolean) -> Unit,
     onSubmitClick: () -> Unit,
+    onSaveTokenClick: () -> Unit,
     onGuestClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -198,6 +199,22 @@ fun AuthInputControls(
             )
         }
 
+        Button(
+            onClick = onSaveTokenClick,
+            modifier = Modifier.fillMaxWidth(),
+            shape = CutCornerShape(0.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.primary
+            ),
+            contentPadding = PaddingValues(vertical = 10.dp)
+        ) {
+            Text(
+                text = "[ ИСПОЛЬЗОВАТЬ ВВЕДЁННЫЙ ТОКЕН ]",
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+
         // Secondary Guest Mode Button
         Button(
             onClick = onGuestClick,
@@ -228,11 +245,12 @@ fun AuthInputControls(
 fun AuthInputControlsPreview() {
     GHClientTheme {
         AuthInputControls(
-            tokenInput = "ghp_9A8174b09C883dE11",
+            tokenInput = "",
             onTokenInputChanged = {},
             isOfflineModeEnabled = true,
             onOfflineModeToggled = {},
             onSubmitClick = {},
+            onSaveTokenClick = {},
             onGuestClick = {}
         )
     }

@@ -16,7 +16,7 @@ val localProperties = Properties().apply {
 }
 
 val githubClientId = localProperties.getProperty("github.client.id") ?: "YOUR_GITHUB_CLIENT_ID"
-val githubClientSecret = localProperties.getProperty("github.client.secret") ?: "YOUR_GITHUB_CLIENT_SECRET"
+val githubClientSecret = localProperties.getProperty("github.client.secret") ?: ""
 
 android {
     namespace = "com.ergin.ghclient.feature.auth.impl"
@@ -49,7 +49,6 @@ dependencies {
     ksp(libs.hilt.compiler)
     implementation(libs.retrofit.core)
     implementation(libs.retrofit.converter.kotlinx.serialization)
-    implementation(libs.okhttp.logging)
     implementation(libs.kotlinx.serialization.json)
 
     implementation(platform(libs.androidx.compose.bom))

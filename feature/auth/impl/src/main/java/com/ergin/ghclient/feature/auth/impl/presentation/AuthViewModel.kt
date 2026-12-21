@@ -7,6 +7,7 @@ import com.ergin.ghclient.feature.auth.domain.model.AccessToken
 import com.ergin.ghclient.feature.auth.domain.usecase.ExchangeOAuthCodeUseCase
 import com.ergin.ghclient.feature.auth.domain.usecase.ObserveAuthStateUseCase
 import com.ergin.ghclient.feature.auth.domain.usecase.SaveTokenUseCase
+import com.ergin.ghclient.feature.auth.domain.usecase.StartOAuthAuthorizationUseCase
 import com.ergin.ghclient.feature.auth.impl.BuildConfig
 import com.ergin.ghclient.feature.auth.impl.presentation.contract.AuthEffect
 import com.ergin.ghclient.feature.auth.impl.presentation.contract.AuthEvent
@@ -27,6 +28,7 @@ import javax.inject.Inject
 @HiltViewModel
 class AuthViewModel @Inject constructor(
     private val saveTokenUseCase: SaveTokenUseCase,
+    private val startOAuthAuthorizationUseCase: StartOAuthAuthorizationUseCase,
     private val exchangeOAuthCodeUseCase: ExchangeOAuthCodeUseCase,
     private val observeAuthStateUseCase: ObserveAuthStateUseCase
 ) : ViewModel() {
@@ -50,55 +52,72 @@ class AuthViewModel @Inject constructor(
 
     fun onEvent(event: AuthEvent) {
         when (event) {
-            is AuthEvent.TokenInputChanged -> {
+            is AuthEvent.TokenInputChanged ->
                 _uiState.update { it.copy(tokenInput = event.token) }
-            }
-            is AuthEvent.OfflineModeToggled -> {
+            is AuthEvent.OfflineModeToggled ->
                 _uiState.update { it.copy(isOfflineModeEnabled = event.enabled) }
+            AuthEvent.LoginWithOAuthClicked -> startOAuth()
+            is AuthEvent.OAuthCallbackReceived -> exchangeCode(event.code, event.state)
+            AuthEvent.SubmitTokenClicked -> submitToken()
+            AuthEvent.GuestModeClicked ->
+                viewModelScope.launch { _effect.send(AuthEffect.NavigateToHome) }
+        }
+    }
+
+    private fun startOAuth() {
+        if (BuildConfig.GITHUB_CLIENT_ID.contains("YOUR_") ||
+            BuildConfig.GITHUB_CLIENT_SECRET.isBlank() ||
+            BuildConfig.GITHUB_CLIENT_SECRET.contains("YOUR_")
+        ) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    errorMessage = "Укажите GitHub Client ID и Client Secret в local.properties."
+                )
             }
-            is AuthEvent.OAuthCodeReceived -> {
-                exchangeOAuthCode(event.code)
-            }
-            AuthEvent.SubmitTokenClicked -> {
-                submitToken()
-            }
-            AuthEvent.LoginWithBrowserClicked -> {
-                val clientId = BuildConfig.GITHUB_CLIENT_ID
-                val oauthUrl = "https://github.com/login/oauth/authorize?client_id=$clientId&scope=repo,user,read:org&redirect_uri=ghclient://oauth/callback"
-                viewModelScope.launch {
-                    _effect.send(AuthEffect.OpenOAuthWebPage(oauthUrl))
+            return
+        }
+
+        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        viewModelScope.launch {
+            when (val result = startOAuthAuthorizationUseCase()) {
+                is Result.Success -> {
+                    _uiState.update { it.copy(isLoading = false) }
+                    _effect.send(AuthEffect.OpenOAuthWebPage(result.data))
                 }
-            }
-            AuthEvent.GuestModeClicked -> {
-                viewModelScope.launch {
-                    _effect.send(AuthEffect.NavigateToHome)
+                is Result.Error -> _uiState.update {
+                    it.copy(isLoading = false, errorMessage = "Не удалось начать авторизацию GitHub.")
                 }
             }
         }
     }
 
-    private fun exchangeOAuthCode(code: String) {
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+    private fun exchangeCode(code: String, state: String) {
+        if (code.isBlank() || state.isBlank()) {
+            _uiState.update {
+                it.copy(isLoading = false, errorMessage = "GitHub не вернул код авторизации.")
+            }
+            return
+        }
+        if (_uiState.value.isLoading) return
 
+        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
-            try {
-                when (exchangeOAuthCodeUseCase(code)) {
-                    is Result.Success -> {
-                        _uiState.update { it.copy(isLoading = false, isAuthorized = true) }
-                        _effect.send(AuthEffect.NavigateToHome)
-                    }
-                    is Result.Error -> {
-                        val errorText = if (BuildConfig.GITHUB_CLIENT_ID.contains("YOUR_")) {
-                            "Укажите реальный Client ID & Secret в local.properties!"
-                        } else {
-                            "Ошибка обмена кода OAuth на токен"
+            when (val result = exchangeOAuthCodeUseCase(code, state)) {
+                is Result.Success -> {
+                    when (saveTokenUseCase(result.data)) {
+                        is Result.Success -> {
+                            _uiState.update { it.copy(isLoading = false, isAuthorized = true) }
+                            _effect.send(AuthEffect.NavigateToHome)
                         }
-                        _uiState.update { it.copy(isLoading = false, errorMessage = errorText) }
+                        is Result.Error -> _uiState.update {
+                            it.copy(isLoading = false, errorMessage = "Не удалось сохранить GitHub-токен.")
+                        }
                     }
                 }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                _uiState.update { it.copy(isLoading = false, errorMessage = "Ошибка OAuth авторизации") }
+                is Result.Error -> _uiState.update {
+                    it.copy(isLoading = false, errorMessage = "GitHub OAuth не завершился. Попробуйте войти ещё раз.")
+                }
             }
         }
     }
@@ -106,26 +125,20 @@ class AuthViewModel @Inject constructor(
     private fun submitToken() {
         val token = _uiState.value.tokenInput.trim()
         if (token.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Введите маркер доступа (token)") }
+            _uiState.update { it.copy(errorMessage = "Введите GitHub-токен.") }
             return
         }
 
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-
         viewModelScope.launch {
-            try {
-                when (saveTokenUseCase(AccessToken(token))) {
-                    is Result.Success -> {
-                        _uiState.update { it.copy(isLoading = false, isAuthorized = true) }
-                        _effect.send(AuthEffect.NavigateToHome)
-                    }
-                    is Result.Error -> {
-                        _uiState.update { it.copy(isLoading = false, errorMessage = "Ошибка сохранения токена") }
-                    }
+            when (saveTokenUseCase(AccessToken(token))) {
+                is Result.Success -> {
+                    _uiState.update { it.copy(isLoading = false, isAuthorized = true, tokenInput = "") }
+                    _effect.send(AuthEffect.NavigateToHome)
                 }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                _uiState.update { it.copy(isLoading = false, errorMessage = "Ошибка авторизации") }
+                is Result.Error -> _uiState.update {
+                    it.copy(isLoading = false, errorMessage = "Не удалось сохранить GitHub-токен.")
+                }
             }
         }
     }

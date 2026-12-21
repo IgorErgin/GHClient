@@ -1,6 +1,6 @@
 [versions]
 # --- Основные системные ---
-agp = "9.0.1"
+agp = "9.1.1"
 coilCompose = "2.7.0"
 credentialsPlayServicesAuth = "1.5.0"
 kotlin = "2.3.20"

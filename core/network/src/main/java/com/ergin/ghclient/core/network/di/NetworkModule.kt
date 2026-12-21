@@ -9,7 +9,6 @@ import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import javax.inject.Singleton
@@ -31,13 +30,9 @@ object NetworkModule {
         headerInterceptor: HeaderInterceptor,
         authInterceptor: AuthInterceptor
     ): OkHttpClient {
-        val loggingInterceptor = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
-        }
         return OkHttpClient.Builder()
             .addInterceptor(headerInterceptor)
             .addInterceptor(authInterceptor)
-            .addInterceptor(loggingInterceptor)
             .build()
     }
 
