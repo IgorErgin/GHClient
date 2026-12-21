@@ -62,6 +62,7 @@ class SearchRepositoryImplLiveTest {
         override suspend fun insertRepos(repos: List<RepoEntity>) {}
         override suspend fun updateFavorite(repoId: Long, isFavorite: Boolean) {}
         override suspend fun isFavorite(repoId: Long): Boolean = false
+        override suspend fun clearNonFavoriteRepos() = Unit
     }
 
     private val repository = SearchRepositoryImpl(searchApi, fakeRepoDao)

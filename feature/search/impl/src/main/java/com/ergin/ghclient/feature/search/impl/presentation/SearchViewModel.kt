@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -40,7 +39,6 @@ class SearchViewModel @Inject constructor(
     val effect = _effect.receiveAsFlow()
     private var searchJob: Job? = null
     private var loadMoreJob: Job? = null
-    private var activeQuery: String = ""
 
     init {
         search()
@@ -49,10 +47,10 @@ class SearchViewModel @Inject constructor(
     fun onEvent(event: SearchEvent) {
         when (event) {
             is SearchEvent.QueryChanged -> {
-                _uiState.update { it.copy(query = event.query) }
+                dispatch(SearchAction.QueryChanged(event.query))
             }
             is SearchEvent.LanguageFilterSelected -> {
-                _uiState.update { it.copy(selectedLanguage = event.language) }
+                dispatch(SearchAction.LanguageSelected(event.language))
                 search()
             }
             SearchEvent.SearchClicked, SearchEvent.RetryClicked, SearchEvent.SyncClicked -> search()
@@ -73,66 +71,70 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    private fun dispatch(action: SearchAction): Boolean {
+        val current = _uiState.value
+        val next = reduceSearch(current, action)
+        _uiState.value = next
+        return next !== current
+    }
+
     private fun search() {
-        val query = _uiState.value.query.trim().ifBlank { "kotlin" }
-        val language = _uiState.value.selectedLanguage
-        activeQuery = if (!language.isNullOrBlank() && language != "ВСЕ") {
+        val current = _uiState.value
+        val query = current.query.trim().ifBlank { "kotlin" }
+        val language = current.selectedLanguage
+        val submittedQuery = if (!language.isNullOrBlank() && language != "ВСЕ") {
             "$query language:${language.lowercase()}"
-        } else query
+        } else {
+            query
+        }
+        val requestId = current.requestId + 1
+        dispatch(SearchAction.SearchStarted(requestId, submittedQuery))
         searchJob?.cancel()
         loadMoreJob?.cancel()
-        _uiState.update { it.copy(isLoading = true, isLoadingMore = false, hasMore = false, page = 0, errorMessage = null, isOffline = false) }
         searchJob = viewModelScope.launch {
-            try {
-                when (val result = searchReposUseCase(activeQuery, page = 1)) {
-                    is Result.Success -> _uiState.update {
-                        it.copy(repos = result.data, page = 1, hasMore = result.data.size == 30,
-                            isLoading = false, isOffline = false, errorMessage = null)
-                    }
-                    is Result.Error -> {
-                        if (result.error == DomainError.Network.NO_INTERNET) {
-                            val cached = searchReposUseCase.getCachedRepositories().first()
-                            if (cached.isNotEmpty()) {
-                                _uiState.update { it.copy(repos = cached, page = 0, hasMore = false,
-                                    isLoading = false, isOffline = true, errorMessage = null) }
-                                return@launch
-                            }
-                        }
-                        _uiState.update { it.copy(isLoading = false, errorMessage = mapErrorToMessage(result.error)) }
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = "Произошла непредвиденная ошибка") }
-            }
+            requestPage(requestId, submittedQuery, page = 1)
         }
     }
 
     private fun loadMore() {
         val current = _uiState.value
-        if (current.isLoading || current.isLoadingMore || !current.hasMore || current.isOffline) return
-        val nextPage = current.page + 1
-        val query = activeQuery
-        _uiState.update { it.copy(isLoadingMore = true) }
+        val page = current.page + 1
+        if (!dispatch(SearchAction.PageStarted(current.requestId, page))) return
         loadMoreJob = viewModelScope.launch {
-            try {
-                when (val result = searchReposUseCase(query, page = nextPage)) {
-                    is Result.Success -> _uiState.update { state ->
-                        state.copy(repos = (state.repos + result.data).distinctBy { it.id.value },
-                            page = nextPage, hasMore = result.data.size == 30, isLoadingMore = false)
+            requestPage(current.requestId, current.submittedQuery, page)
+        }
+    }
+
+    private suspend fun requestPage(requestId: Long, query: String, page: Int) {
+        val action = try {
+            when (val result = searchReposUseCase(query, page = page)) {
+                is Result.Success -> SearchAction.SearchSucceeded(requestId, page, result.data)
+                is Result.Error -> {
+                    val cached = if (page == 1 && result.error == DomainError.Network.NO_INTERNET) {
+                        searchReposUseCase.getCachedRepositories().first()
+                    } else {
+                        emptyList()
                     }
-                    is Result.Error -> {
-                        _uiState.update { it.copy(isLoadingMore = false) }
-                        _effect.send(SearchEffect.ShowSnackbar(mapErrorToMessage(result.error)))
+                    if (cached.isNotEmpty()) {
+                        SearchAction.SearchSucceeded(requestId, page, cached, isOffline = true)
+                    } else {
+                        SearchAction.SearchFailed(requestId, page, mapErrorToMessage(result.error))
                     }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.update { it.copy(isLoadingMore = false) }
-                _effect.send(SearchEffect.ShowSnackbar("Не удалось загрузить следующую страницу"))
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            val message = if (page == 1) {
+                "Произошла непредвиденная ошибка"
+            } else {
+                "Не удалось загрузить следующую страницу"
+            }
+            SearchAction.SearchFailed(requestId, page, message)
+        }
+
+        if (dispatch(action) && action is SearchAction.SearchFailed && page > 1) {
+            _effect.trySend(SearchEffect.ShowSnackbar(action.message))
         }
     }
 
